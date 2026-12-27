@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 
+from inferbench.matrix import format_matrix_markdown, run_matrix
 from inferbench.mock_server import MockInferenceConfig, RunningMockServer
 from inferbench.receipt import (
     diff_receipts,
@@ -109,6 +110,36 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 0 if result["passed"] else 1
 
 
+def cmd_matrix(args: argparse.Namespace) -> int:
+    conc = _parse_concurrency(args.concurrency)
+    if args.mock_demo:
+        targets = [
+            {"name": "fp16-baseline", "mock": True, "cold_ttft_ms": 45.0, "warm_ttft_ms": 14.0, "itl_ms": 5.0},
+            {"name": "fp8-prefix-cache", "mock": True, "cold_ttft_ms": 38.0, "warm_ttft_ms": 8.0, "itl_ms": 2.5},
+            {"name": "broken-int4-quant", "mock": True, "cold_ttft_ms": 25.0, "warm_ttft_ms": 6.0, "itl_ms": 1.5, "corrupt_parity": True},
+        ]
+    else:
+        if not args.config:
+            print("error: --config is required unless --mock-demo is set", file=sys.stderr)
+            return 2
+        targets = json.loads(Path(args.config).read_text(encoding="utf-8"))
+
+    res = run_matrix(
+        targets,
+        concurrency_levels=conc,
+        requests_per_level=args.requests_per_level,
+        signing_key=args.signing_key,
+        key_id=args.key_id,
+    )
+    if args.out:
+        Path(args.out).write_text(json.dumps(res, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if args.markdown:
+        print(format_matrix_markdown(res))
+    else:
+        print(json.dumps(res["rows"], indent=2, sort_keys=True))
+    return 0
+
+
 def cmd_mock_server(args: argparse.Namespace) -> int:
     cfg = MockInferenceConfig(
         cold_ttft_ms=args.cold_ttft_ms,
@@ -162,6 +193,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_diff.add_argument("--require-parity", action="store_true", default=True)
     p_diff.add_argument("--markdown", action="store_true", help="Emit Markdown PR comment table")
     p_diff.set_defaults(func=cmd_diff)
+
+    p_mat = sub.add_parser("matrix", help="Benchmark multiple backends and compute Pareto Frontier Matrix")
+    p_mat.add_argument("--config", default="", help="JSON array of backend targets")
+    p_mat.add_argument("--mock-demo", action="store_true", help="Run built-in 3-backend FP16 vs FP8 vs broken-INT4 demo")
+    p_mat.add_argument("--concurrency", default="1,2", help="Comma-separated concurrency levels")
+    p_mat.add_argument("--requests-per-level", type=int, default=2)
+    p_mat.add_argument("--signing-key", default=None)
+    p_mat.add_argument("--key-id", default="default")
+    p_mat.add_argument("--out", default="", help="Optional output JSON path for full matrix receipts")
+    p_mat.add_argument("--markdown", action="store_true", help="Print Markdown leaderboard table")
+    p_mat.set_defaults(func=cmd_matrix)
 
     p_srv = sub.add_parser("mock-server", help="Start standalone deterministic SSE mock server")
     p_srv.add_argument("--port", type=int, default=8089)

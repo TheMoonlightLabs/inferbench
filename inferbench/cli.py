@@ -56,7 +56,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             api_key=args.api_key,
         )
 
-    receipt = sign_receipt(raw)
+    receipt = sign_receipt(raw, signing_key=args.signing_key, key_id=args.key_id)
     out_text = json.dumps(receipt, indent=2, sort_keys=True)
     if args.out:
         out_path = Path(args.out)
@@ -72,9 +72,14 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    ok, msg, data = verify_receipt_file(args.receipt)
+    ok, msg, data = verify_receipt_file(
+        args.receipt,
+        signing_key=args.signing_key,
+        require_signature=args.require_signature,
+    )
     if ok and data is not None:
-        print(f"VALID: {args.receipt} (status={data.get('status')}, sha256={data['receipt_sha256'][:16]}...)")
+        sig_note = f", sig={data['signature_alg']}" if data.get("signature") else ", digest-only"
+        print(f"VALID: {args.receipt} (status={data.get('status')}, sha256={data['receipt_sha256'][:16]}...{sig_note})")
         return 0
     print(f"INVALID: {args.receipt} ({msg})", file=sys.stderr)
     return 1
@@ -139,10 +144,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--mock-itl-ms", type=float, default=4.0)
     p_run.add_argument("--mock-corrupt-parity", action="store_true")
     p_run.add_argument("--out", default="", help="Output path for signed bench-receipt.json")
+    p_run.add_argument("--signing-key", default=None, help="Optional HMAC-SHA256 signing secret")
+    p_run.add_argument("--key-id", default="default", help="Key identifier for HMAC-SHA256 signature")
     p_run.set_defaults(func=cmd_run)
 
-    p_ver = sub.add_parser("verify", help="Verify SHA-256 integrity of a bench-receipt.json")
+    p_ver = sub.add_parser("verify", help="Verify SHA-256 digest & optional HMAC-SHA256 signature")
     p_ver.add_argument("receipt", help="Path to bench-receipt.json")
+    p_ver.add_argument("--signing-key", default=None, help="HMAC-SHA256 key to verify signature")
+    p_ver.add_argument("--require-signature", action="store_true", help="Fail if receipt has no keyed signature")
     p_ver.set_defaults(func=cmd_verify)
 
     p_diff = sub.add_parser("diff", help="CI regression gate comparing base vs head signed receipts")

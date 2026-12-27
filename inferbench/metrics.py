@@ -7,6 +7,21 @@ import math
 from typing import Any, Sequence
 
 
+def _percentile_sorted(ordered: Sequence[float], pct: float) -> float:
+    """Compute R-7 linear-interpolated percentile on an already-sorted non-empty sequence."""
+    n = len(ordered)
+    if n == 1:
+        return ordered[0]
+
+    rank = (pct / 100.0) * (n - 1)
+    lo = math.floor(rank)
+    hi = math.ceil(rank)
+    if lo == hi:
+        return ordered[lo]
+    weight = rank - lo
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * weight
+
+
 def percentile(values: Sequence[float], pct: float) -> float:
     """Compute an exact linear-interpolated percentile (R-7 quantile method).
 
@@ -23,17 +38,7 @@ def percentile(values: Sequence[float], pct: float) -> float:
         raise ValueError(f"Percentile must be within [0, 100], got {pct}.")
 
     ordered = sorted(float(v) for v in values)
-    n = len(ordered)
-    if n == 1:
-        return ordered[0]
-
-    rank = (pct / 100.0) * (n - 1)
-    lo = math.floor(rank)
-    hi = math.ceil(rank)
-    if lo == hi:
-        return ordered[lo]
-    weight = rank - lo
-    return ordered[lo] + (ordered[hi] - ordered[lo]) * weight
+    return _percentile_sorted(ordered, pct)
 
 
 def summarize_latencies(values: Sequence[float]) -> dict[str, float | int | None]:
@@ -56,9 +61,9 @@ def summarize_latencies(values: Sequence[float]) -> dict[str, float | int | None
         "min": round(ordered[0], 3),
         "max": round(ordered[-1], 3),
         "mean": round(total / len(ordered), 3),
-        "p50": round(percentile(ordered, 50.0), 3),
-        "p95": round(percentile(ordered, 95.0), 3),
-        "p99": round(percentile(ordered, 99.0), 3),
+        "p50": round(_percentile_sorted(ordered, 50.0), 3),
+        "p95": round(_percentile_sorted(ordered, 95.0), 3),
+        "p99": round(_percentile_sorted(ordered, 99.0), 3),
     }
 
 
@@ -153,8 +158,8 @@ def aggregate_concurrency_metrics(
         if wall_time_s > 0.0 and ok_requests
         else 0.0
     )
-    goodput_pct = round(compute_goodput_pct(requests, ttft_slo_ms, itl_slo_ms), 2)
     slo_met_count = sum(1 for r in requests if r.meets_slo(ttft_slo_ms, itl_slo_ms))
+    goodput_pct = round((slo_met_count / len(requests)) * 100.0, 2) if requests else 0.0
 
     return {
         "concurrency": concurrency,

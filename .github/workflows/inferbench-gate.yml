@@ -1,0 +1,29 @@
+name: InferBench CI Regression Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  inferbench-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Generate baseline & candidate receipts (deterministic CI check)
+        run: |
+          python3 -m inferbench.cli run --mock-server --concurrency 1,2,4 --out base-receipt.json
+          python3 -m inferbench.cli run --mock-server --concurrency 1,2,4 --out head-receipt.json
+          python3 -m inferbench.cli verify base-receipt.json
+          python3 -m inferbench.cli verify head-receipt.json
+      - name: Enforce CI Regression Gate
+        run: |
+          python3 -m inferbench.cli diff base-receipt.json head-receipt.json \
+            --max-ttft-regression-pct 15 \
+            --max-itl-regression-pct 15 \
+            --require-parity \
+            --markdown

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0b0f17"/>
+  <rect x="48" y="48" width="1104" height="534" rx="20" fill="#131a26" stroke="#233044" stroke-width="2"/>
+  <rect x="96" y="104" width="350" height="38" rx="19" fill="#1d283a" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="271" y="129" text-anchor="middle" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">ZERO-DEP LLM BENCHMARK CI</text>
+  <text x="96" y="220" fill="#e6edf3" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="800">InferBench v0.2.0</text>
+  <text x="96" y="286" fill="#8b9bb4" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="500">CI Inference Regression Gate &amp; Multi-Backend Pareto Matrix</text>
+  <rect x="96" y="344" width="1008" height="120" rx="12" fill="#0e141f" stroke="#233044" stroke-width="1.5"/>
+  <text x="128" y="392" fill="#22c55e" font-family="ui-monospace, monospace" font-size="24">Cold/Warm Prefix-Cache TTFT · ITL p50-p99 · Parity Gate</text>
+  <text x="128" y="434" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="22">Keyed HMAC-SHA256 Receipts · GitHub Pages Pareto Explorer</text>
+  <text x="96" y="534" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="22">themoonlightlabs.github.io/inferbench/</text>
+</svg>

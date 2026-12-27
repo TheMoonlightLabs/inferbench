@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from inferbench.matrix import format_matrix_markdown, run_matrix
 from inferbench.mock_server import MockInferenceConfig, RunningMockServer
 from inferbench.receipt import diff_receipts, format_diff_markdown, sign_receipt, verify_receipt_dict, verify_receipt_file
 from inferbench.runner import parse_sse_content_from_line, run_benchmark
@@ -115,6 +116,20 @@ class TestInferBench(unittest.TestCase):
         ok_req, msg_req = verify_receipt_dict(unsigned, require_signature=True)
         self.assertFalse(ok_req)
         self.assertIn("missing cryptographic signature", msg_req)
+
+    def test_multi_backend_pareto_matrix_excludes_corrupt_quant(self) -> None:
+        targets = [
+            {"name": "fp16-baseline", "mock": True, "cold_ttft_ms": 30.0, "warm_ttft_ms": 12.0, "itl_ms": 5.0},
+            {"name": "fp8-fast", "mock": True, "cold_ttft_ms": 25.0, "warm_ttft_ms": 6.0, "itl_ms": 2.0},
+            {"name": "broken-int4", "mock": True, "cold_ttft_ms": 10.0, "warm_ttft_ms": 4.0, "itl_ms": 1.0, "corrupt_parity": True},
+        ]
+        res = run_matrix(targets, concurrency_levels=(1,), requests_per_level=1, signing_key="k1")
+        by_name = {r["name"]: r for r in res["rows"]}
+        self.assertTrue(by_name["fp8-fast"]["pareto_optimal"])
+        self.assertFalse(by_name["broken-int4"]["parity_passed"])
+        self.assertFalse(by_name["broken-int4"]["pareto_optimal"])
+        md = format_matrix_markdown(res)
+        self.assertIn("InferBench Multi-Backend Pareto Matrix", md)
 
 
 if __name__ == "__main__":

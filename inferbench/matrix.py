@@ -68,7 +68,6 @@ def run_matrix(
             }
         )
 
-    # Mark Pareto-optimal targets among OK + parity-passing backends
     eligible = [r for r in rows if r["status"] == "OK" and r["parity_passed"] and r["itl_p95_ms"] is not None]
     for r in rows:
         if r not in eligible:

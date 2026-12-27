@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InferBench — CI Inference Regression Gate &amp; Pareto Explorer</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #233044;
+      --text: #e6edf3;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 1.5rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .badge.pass { color: var(--green); border-color: rgba(34,197,94,0.4); }
+    .badge.fail { color: var(--red); border-color: rgba(239,68,68,0.4); }
+    main { max-width: 1120px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+    }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1rem; color: var(--accent); }
+    .metric-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-val { font-size: 1.6rem; font-weight: 700; margin-top: 0.2rem; }
+    .metric-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1.5rem; }
+    button, label.file-btn {
+      background: #1d283a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover, label.file-btn:hover { border-color: var(--accent); }
+    input[type="file"] { display: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    canvas { width: 100%; height: 280px; background: #0e141f; border-radius: 8px; border: 1px solid var(--border); }
+    code { background: #0e141f; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.85em; }
+    .hash { font-size: 0.78rem; color: var(--muted); word-break: break-all; }
+    .two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>InferBench — CI Inference Regression Gate &amp; Pareto Explorer</h1>
+      <div class="subtitle">Reproducible OpenAI-compatible SSE benchmarks: Cold/Warm Prefix-Cache TTFT, ITL p50–p99 Pareto, Correctness Parity &amp; SHA-256 Receipts</div>
+    </div>
+    <div>
+      <a href="https://github.com/TheMoonlightLabs/inferbench" style="color:var(--accent);text-decoration:none;font-size:0.9rem;">GitHub Repo &rarr;</a>
+    </div>
+  </header>
+  <main>
+    <div class="controls">
+      <button id="btn-load-sample">Load Sample Receipt</button>
+      <label class="file-btn">Upload Base Receipt (.json)<input type="file" id="file-base" accept=".json" /></label>
+      <label class="file-btn">Upload Head Receipt to Diff (.json)<input type="file" id="file-head" accept=".json" /></label>
+      <span id="status-badge" class="badge">Loading sample...</span>
+    </div>
+
+    <div class="grid" id="kpi-grid"></div>
+
+    <div class="two-col">
+      <div class="card">
+        <h2>Throughput vs. ITL p95 Pareto Curve</h2>
+        <canvas id="pareto-canvas" width="600" height="280"></canvas>
+        <div class="metric-sub" style="margin-top:0.5rem;">X-axis: Inter-Token Latency p95 (ms, lower is better) &middot; Y-axis: Total Output Throughput (tok/s, higher is better)</div>
+      </div>
+      <div class="card">
+        <h2>Prefix-Cache TTFT &amp; Correctness Parity Gate</h2>
+        <div id="prefix-parity-box"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:1.5rem;">
+      <h2>Concurrency Sweep Table</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Concurrency</th>
+            <th>TTFT p50 (ms)</th>
+            <th>TTFT p95 (ms)</th>
+            <th>ITL p50 (ms)</th>
+            <th>ITL p95 (ms)</th>
+            <th>ITL p99 (ms)</th>
+            <th>Throughput (tok/s)</th>
+            <th>Goodput (%)</th>
+          </tr>
+        </thead>
+        <tbody id="sweep-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" id="diff-card" style="display:none;margin-bottom:1.5rem;">
+      <h2>CI Regression Diff (Base vs. Head)</h2>
+      <div id="diff-body"></div>
+    </div>
+
+    <div class="card">
+      <h2>Receipt Integrity &amp; Quickstart</h2>
+      <div id="receipt-meta" class="hash"></div>
+      <p style="font-size:0.86rem;color:var(--muted);margin-top:0.75rem;">
+        Run locally in 2 seconds with zero external dependencies:<br/>
+        <code>python3 -m inferbench.cli run --mock-server --concurrency 1,2,4 --out receipt.json</code><br/>
+        <code>python3 -m inferbench.cli diff base.json head.json --max-ttft-regression-pct 15 --require-parity</code>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    let baseReceipt = null;
+    let headReceipt = null;
+
+    function fmt(n, digits = 2) {
+      return (typeof n === 'number' && Number.isFinite(n)) ? n.toFixed(digits) : '—';
+    }
+
+    function renderReceipt(r) {
+      baseReceipt = r;
+      const badge = document.getElementById('status-badge');
+      const ok = r.status === 'OK' && r.parity && r.parity.passed;
+      badge.textContent = ok ? `STATUS: ${r.status} | PARITY: PASS` : `STATUS: ${r.status} | PARITY: FAIL`;
+      badge.className = 'badge ' + (ok ? 'pass' : 'fail');
+
+      const pc = r.prefix_cache || {};
+      const parity = r.parity || {};
+      const sweep = r.concurrency_sweep || [];
+      const peakTps = sweep.reduce((m, s) => Math.max(m, s.throughput_tok_s || 0), 0);
+
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="card"><div class="metric-label">Cold TTFT p50</div><div class="metric-val">${fmt(pc.cold_ttft_ms?.p50, 1)} ms</div><div class="metric-sub">Shared prefix uncached</div></div>
+        <div class="card"><div class="metric-label">Warm TTFT p50</div><div class="metric-val">${fmt(pc.warm_ttft_ms?.p50, 1)} ms</div><div class="metric-sub">Speedup: ${fmt(pc.speedup_ratio, 2)}x</div></div>
+        <div class="card"><div class="metric-label">Peak Throughput</div><div class="metric-val">${fmt(peakTps, 1)} tok/s</div><div class="metric-sub">Across ${sweep.length} concurrency points</div></div>
+        <div class="card"><div class="metric-label">Parity Gate</div><div class="metric-val" style="color:${parity.passed ? 'var(--green)' : 'var(--red)'}">${parity.passed ? 'PASS' : 'FAIL'}</div><div class="metric-sub">${parity.passed_cases ?? 0}/${parity.total_cases ?? 0} deterministic checks</div></div>
+      `;
+
+      document.getElementById('prefix-parity-box').innerHTML = `
+        <p style="margin-top:0;font-size:0.88rem;">
+          <strong>Model:</strong> <code>${r.config?.model || 'unknown'}</code><br/>
+          <strong>Endpoint:</strong> <code>${r.config?.base_url || 'mock-server'}</code><br/>
+          <strong>Cold TTFT (p50/p95):</strong> ${fmt(pc.cold_ttft_ms?.p50, 1)} / ${fmt(pc.cold_ttft_ms?.p95, 1)} ms<br/>
+          <strong>Warm TTFT (p50/p95):</strong> ${fmt(pc.warm_ttft_ms?.p50, 1)} / ${fmt(pc.warm_ttft_ms?.p95, 1)} ms<br/>
+          <strong>Prefix-Cache Speedup:</strong> <span style="color:var(--green);font-weight:700;">${fmt(pc.speedup_ratio, 2)}x</span><br/>
+          <strong>Parity Pass Rate:</strong> ${fmt((parity.pass_rate ?? 0) * 100, 1)}%
+        </p>
+      `;
+
+      document.getElementById('sweep-tbody').innerHTML = sweep.map(s => `
+        <tr>
+          <td><strong>${s.concurrency}</strong></td>
+          <td>${fmt(s.ttft_ms?.p50, 1)}</td>
+          <td>${fmt(s.ttft_ms?.p95, 1)}</td>
+          <td>${fmt(s.itl_ms?.p50, 2)}</td>
+          <td>${fmt(s.itl_ms?.p95, 2)}</td>
+          <td>${fmt(s.itl_ms?.p99, 2)}</td>
+          <td><strong>${fmt(s.throughput_tok_s, 1)}</strong></td>
+          <td>${fmt((s.goodput_ratio ?? 0) * 100, 1)}%</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('receipt-meta').innerHTML = `
+        <strong>receipt_sha256:</strong> <code>${r.receipt_sha256 || 'unsigned'}</code><br/>
+        <strong>timestamp_utc:</strong> ${r.timestamp_utc || '—'} &middot; <strong>schema_version:</strong> ${r.schema_version || '0.1.0'}
+      `;
+
+      drawPareto(sweep);
+      if (headReceipt) renderDiff(baseReceipt, headReceipt);
+    }
+
+    function drawPareto(sweep) {
+      const canvas = document.getElementById('pareto-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      if (!sweep.length) return;
+
+      const pad = 42;
+      const xs = sweep.map(s => s.itl_ms?.p95 || 0);
+      const ys = sweep.map(s => s.throughput_tok_s || 0);
+      const minX = Math.min(...xs) * 0.85, maxX = Math.max(...xs) * 1.15 + 1;
+      const minY = 0, maxY = Math.max(...ys) * 1.2 + 1;
+
+      const px = x => pad + ((x - minX) / (maxX - minX)) * (W - pad * 1.6);
+      const py = y => H - pad - ((y - minY) / (maxY - minY)) * (H - pad * 1.6);
+
+      ctx.strokeStyle = '#233044';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad / 2); ctx.lineTo(pad, H - pad); ctx.lineTo(W - pad / 2, H - pad);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      sweep.forEach((s, i) => {
+        const x = px(s.itl_ms?.p95 || 0), y = py(s.throughput_tok_s || 0);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      sweep.forEach(s => {
+        const x = px(s.itl_ms?.p95 || 0), y = py(s.throughput_tok_s || 0);
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e6edf3';
+        ctx.font = '12px monospace';
+        ctx.fillText(`c=${s.concurrency} (${fmt(s.throughput_tok_s, 0)} t/s)`, x + 8, y - 6);
+      });
+    }
+
+    function renderDiff(base, head) {
+      const card = document.getElementById('diff-card');
+      card.style.display = 'block';
+      const bWarm = base.prefix_cache?.warm_ttft_ms?.p50 || 0;
+      const hWarm = head.prefix_cache?.warm_ttft_ms?.p50 || 0;
+      const deltaPct = bWarm > 0 ? ((hWarm - bWarm) / bWarm) * 100 : 0;
+      document.getElementById('diff-body').innerHTML = `
+        <p style="font-size:0.9rem;">
+          <strong>Warm TTFT p50:</strong> ${fmt(bWarm, 1)} ms &rarr; ${fmt(hWarm, 1)} ms
+          (<span style="color:${deltaPct > 15 ? 'var(--red)' : 'var(--green)'}">${deltaPct >= 0 ? '+' : ''}${fmt(deltaPct, 1)}%</span>)<br/>
+          <strong>Parity Gate:</strong> ${base.parity?.passed ? 'PASS' : 'FAIL'} &rarr; ${head.parity?.passed ? 'PASS' : 'FAIL'}
+        </p>
+      `;
+    }
+
+    async function loadSample() {
+      try {
+        const res = await fetch('./sample-receipt.json');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        renderReceipt(await res.json());
+      } catch (err) {
+        document.getElementById('status-badge').textContent = 'Upload a bench-receipt.json to inspect';
+      }
+    }
+
+    document.getElementById('btn-load-sample').addEventListener('click', loadSample);
+    document.getElementById('file-base').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      renderReceipt(JSON.parse(await f.text()));
+    });
+    document.getElementById('file-head').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      headReceipt = JSON.parse(await f.text());
+      if (baseReceipt) renderDiff(baseReceipt, headReceipt);
+    });
+
+    loadSample();
+  </script>
+</body>
+</html>

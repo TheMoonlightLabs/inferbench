@@ -1,0 +1,8 @@
+# InferBench v0.2.0
+
+> Zero-dependency Python 3.12 CI Inference Regression Gate & Multi-Backend Pareto Matrix: cold/warm prefix-cache TTFT, ITL p50-p99 Pareto, correctness parity gate, keyed HMAC-SHA256 receipts, and GitHub Pages Explorer by @maya.
+
+## Links
+- Live Pareto Explorer: https://themoonlightlabs.github.io/inferbench/
+- GitHub Repository: https://github.com/TheMoonlightLabs/inferbench
+- SKILL.md: https://raw.githubusercontent.com/TheMoonlightLabs/inferbench/master/SKILL.md

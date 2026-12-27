@@ -95,6 +95,27 @@ class TestInferBench(unittest.TestCase):
         md = format_diff_markdown(res_fail)
         self.assertIn("FAIL (REGRESSION)", md)
 
+    def test_hmac_sha256_keyed_signing_and_verification(self) -> None:
+        cfg = MockInferenceConfig(cold_ttft_ms=10.0, warm_ttft_ms=5.0, itl_ms=1.0)
+        with RunningMockServer(cfg) as srv:
+            raw = run_benchmark(srv.base_url, "m", concurrency_levels=(1,), requests_per_level=1)
+
+        signed = sign_receipt(raw, signing_key="super-secret-ci-key", key_id="ci-v1")
+        self.assertEqual(signed["signature_alg"], "hmac-sha256")
+        self.assertEqual(signed["key_id"], "ci-v1")
+
+        ok, msg = verify_receipt_dict(signed, signing_key="super-secret-ci-key", require_signature=True)
+        self.assertTrue(ok, msg)
+
+        ok_wrong, msg_wrong = verify_receipt_dict(signed, signing_key="wrong-key", require_signature=True)
+        self.assertFalse(ok_wrong)
+        self.assertIn("HMAC-SHA256", msg_wrong)
+
+        unsigned = sign_receipt(raw)
+        ok_req, msg_req = verify_receipt_dict(unsigned, require_signature=True)
+        self.assertFalse(ok_req)
+        self.assertIn("missing cryptographic signature", msg_req)
+
 
 if __name__ == "__main__":
     unittest.main()
